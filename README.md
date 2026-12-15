@@ -14,21 +14,35 @@ nix run .# -- --help # run without linking ./result
 nix develop          # shell with ship + clang + pkg-config + sqlite
 ```
 
-Create and run a project:
+Create and run a project inside the flake:
 
 ```sh
-cd ~/fun
-~/fun/ship/result/bin/ship new ship-faker
+cd ~/fun/ship
+nix develop                      # ship + clang + pkg-config + sqlite on PATH
+
+ship new ship-faker              # creates ~/fun/ship/ship-faker
 cd ship-faker
-~/fun/ship/result/bin/ship test apps/ship-faker@live --mode both
-~/fun/ship/result/bin/ship exec apps/ship-faker@live
-~/fun/ship/result/bin/ship exec --hot apps/ship-faker@live
+ship test apps/ship-faker@live --mode both
+ship exec apps/ship-faker@live   # prints: hello from ship-faker
+ship exec --hot apps/ship-faker@live
 ```
+
+`nix develop` also works from inside `ship-faker` (it finds the parent flake),
+so `nix develop -c ship test apps/ship-faker@live --mode both` works too.
 
 The packaged binaries are wrapped with the native toolchain on `PATH`
 (`clang`, `ar`/`ld`, `pkg-config`, `sqlite`, `coreutils`), because Ship shells
 out to `clang` both to link compiled programs and to build bundled C vendored
 libraries such as SQLite. No system clang is required.
+
+### Why this directory is a git repo
+
+Nix only copies git-tracked files from a git-backed flake. While its daemon is
+running, Ship keeps a live Unix socket at `ship-faker/.ship/serve.sock`, and
+Nix refuses to copy sockets (`file '/serve.sock' has an unsupported type`).
+`.gitignore` excludes `.ship/` and `result`, so live runtime state and build
+artifacts stay out of the flake source and `nix build` works even while the
+daemon is running. If you add files the flake itself needs, `git add` them.
 
 ## About the pinned nightly
 
@@ -60,14 +74,17 @@ cd ..
 nix build
 ```
 
-If the flake lives in a git repository, remember to `git add upstream/ship-nightly.tar.gz`
-(the archive is a path inside the flake, so Nix only sees git-tracked files).
+The archive is tracked in git; after running `update.sh`, `git add upstream/`
+so Nix sees the new archive and checksum.
 
 ## Layout
 
 ```text
 flake.nix                 package, app, and devShell definitions
 flake.lock                pinned nixpkgs
+.gitignore                ignores result/ and .ship/
+.envrc                    `use flake` for direnv
+ship-faker/               Ship project created with `ship new`
 upstream/ship-nightly.tar.gz
 upstream/update.sh        refresh helper
 ```
